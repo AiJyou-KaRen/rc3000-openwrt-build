@@ -1,0 +1,19 @@
+# H3C Magic RC3000 (HW-B / 256MB RAM) 定制增量配置
+# 配合 FlyFish-go/H3C-Magic-NSS 基础配置使用，执行 make defconfig 合并
+
+# --- 256MB RAM 防 OOM 必选 ---
+CONFIG_PACKAGE_zram-swap=y
+CONFIG_PACKAGE_kmod-zram=y
+
+# --- LuCI Web 管理与中文语言包 ---
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+
+# --- Phase 5 校园网自动认证与基础排查依赖 ---
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_ca-bundle=y
+CONFIG_PACKAGE_htop=y
+
+# --- Phase 5 轻量级 DoH 加密 DNS（防明文劫持与监听）---
+CONFIG_PACKAGE_https-dns-proxy=y
+CONFIG_PACKAGE_luci-app-https-dns-proxy=y
