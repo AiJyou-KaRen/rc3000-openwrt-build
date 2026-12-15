@@ -70,12 +70,37 @@ jobs:
           CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_h3c_magic-rc3000-v1=y
           EOF
 
-          # 合并定制增量配置（256MB zram + LuCI 中文 + curl + https-dns-proxy）
-          cat "${{ github.workspace }}/configs/rc3000-custom.diffconfig" >> .config
+          # 合并定制增量配置（优先读取仓库 configs/rc3000-custom.diffconfig，若未上传则使用内置默认）
+          CUSTOM_CFG="${{ github.workspace }}/configs/rc3000-custom.diffconfig"
+          if [ -f "$CUSTOM_CFG" ]; then
+            echo "Using repo config: $CUSTOM_CFG"
+            cat "$CUSTOM_CFG" >> .config
+          else
+            echo "Repo configs/rc3000-custom.diffconfig not found, using built-in 256MB+Phase5 diffconfig..."
+            cat << 'EOF' >> .config
+          CONFIG_PACKAGE_zram-swap=y
+          CONFIG_PACKAGE_kmod-zram=y
+          CONFIG_PACKAGE_luci=y
+          CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+          CONFIG_PACKAGE_curl=y
+          CONFIG_PACKAGE_ca-bundle=y
+          CONFIG_PACKAGE_htop=y
+          CONFIG_PACKAGE_https-dns-proxy=y
+          CONFIG_PACKAGE_luci-app-https-dns-proxy=y
+          EOF
+          fi
+
           make defconfig
 
           echo "=== Verifying critical options in .config ==="
-          grep -E "CONFIG_TARGET_.*=y|zram-swap|luci-i18n-base-zh-cn|https-dns-proxy|PACKAGE_curl=|nss" .config | head -n 40 || true
+          grep -E "CONFIG_TARGET_.*=y|zram-swap|luci-i18n-base-zh-cn|https-dns-proxy|PACKAGE_curl=|nss" .config | head -n 50 || true
+
+          if ! grep -qi "nss" .config; then
+            echo "=== Upstream build-h3c.yml reference ==="
+            cat .github/workflows/build-h3c.yml
+            echo "::error::未检测到 NSS 相关配置，请参考上方 build-h3c.yml 补充 NSS 配置。"
+            exit 1
+          fi
 
           ./scripts/diffconfig.sh > rc3000-final.diffconfig
           cat rc3000-final.diffconfig
