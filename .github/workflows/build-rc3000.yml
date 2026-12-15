@@ -8,9 +8,9 @@ on:
         required: true
         default: "HW-B"
       upstream_branch:
-        description: "FlyFish-go/H3C-Magic-NSS 分支"
+        description: "FlyFish-go/H3C-Magic-NSS 分支（填 default 则自动使用仓库默认分支）"
         required: true
-        default: "main"
+        default: "default"
 
 jobs:
   build:
@@ -38,8 +38,14 @@ jobs:
 
       - name: Clone FlyFish-go/H3C-Magic-NSS
         run: |
-          git clone --depth=1 -b "${{ github.event.inputs.upstream_branch || 'main' }}" \
-            https://github.com/FlyFish-go/H3C-Magic-NSS.git openwrt
+          BRANCH="${{ github.event.inputs.upstream_branch || 'default' }}"
+          if [ "$BRANCH" = "default" ] || [ -z "$BRANCH" ]; then
+            git clone --depth=1 https://github.com/FlyFish-go/H3C-Magic-NSS.git openwrt
+          else
+            git clone --depth=1 -b "$BRANCH" https://github.com/FlyFish-go/H3C-Magic-NSS.git openwrt
+          fi
+          git -C openwrt branch -a
+          git -C openwrt log -1 --oneline
           ls -la openwrt
           ls -la openwrt/configs || true
 
