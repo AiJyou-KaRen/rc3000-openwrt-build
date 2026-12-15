@@ -58,57 +58,27 @@ jobs:
       - name: Select HW-B base config and merge 256MB/Phase5 diffconfig
         working-directory: openwrt
         run: |
-          HW_GROUP="${{ github.event.inputs.hardware_group || 'HW-B' }}"
-          HW_LOWER="$(echo "$HW_GROUP" | tr '[:upper:]' '[:lower:]')"
-          HW_COMPACT="$(echo "$HW_LOWER" | tr -d '-')"
+          echo "=== Verifying h3c_magic-rc3000-v1 definition in ipq50xx.mk ==="
+          sed -n '494,530p' target/linux/qualcommax/image/ipq50xx.mk
 
-          echo "=== Available files in configs/ ==="
-          ls -la configs/ || true
+          echo "=== Checking upstream .github/workflows for any NSS seed config ==="
+          ls -la .github/workflows/ || true
 
-          # 优先匹配 configs/ 中包含 hw-b / hwb / rc3000 的配置文件
-          BASE_CFG=""
-          if [ -d configs ]; then
-            BASE_CFG="$(find configs -maxdepth 2 -type f \( -iname "*${HW_LOWER}*" -o -iname "*${HW_COMPACT}*" -o -iname "*rc3000*" \) | head -n 1 || true)"
-          fi
-
-          if [ -n "$BASE_CFG" ]; then
-            echo "Using base config: $BASE_CFG"
-            cp "$BASE_CFG" .config
-          else
-            # 若 configs/ 中是通用配置或需按 Target Profile 选择，尝试匹配 profile
-            echo "No dedicated HW-B config file in configs/, searching target profiles..."
-            GENERIC_CFG="$(find configs -maxdepth 2 -type f -name "*.config" | head -n 1 || true)"
-            if [ -n "$GENERIC_CFG" ]; then
-              cp "$GENERIC_CFG" .config
-            else
-              touch .config
-            fi
-
-            # 从 target/linux 查找包含 h3c 且匹配 HW-B/RC3000 的设备名
-            echo "=== Matching H3C profiles in target/linux ==="
-            grep -rn "define Device/" target/linux/ | grep -iE "h3c|rc3000|rt3000|hw.?b" || true
-            PROFILE_LINE="$(grep -rn "define Device/" target/linux/ | grep -iE "${HW_LOWER}|${HW_COMPACT}" | head -n 1 || true)"
-            if [ -z "$PROFILE_LINE" ]; then
-              echo "::error::未能自动匹配到 ${HW_GROUP} 对应的设备配置，请查看上方 configs/ 与 target/linux/ 列表后在工作流中显式指定。"
-              exit 1
-            fi
-            DEV_NAME="$(echo "$PROFILE_LINE" | sed -E 's/.*define Device\/([^[:space:]]+).*/\1/')"
-            echo "Matched device profile: $DEV_NAME"
-            {
-              echo "CONFIG_TARGET_qualcommax=y"
-              echo "CONFIG_TARGET_qualcommax_ipq50xx=y"
-              echo "CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_${DEV_NAME}=y"
-            } >> .config
-          fi
+          cat > .config << 'EOF'
+          CONFIG_TARGET_qualcommax=y
+          CONFIG_TARGET_qualcommax_ipq50xx=y
+          CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_h3c_magic-rc3000-v1=y
+          EOF
 
           # 合并定制增量配置（256MB zram + LuCI 中文 + curl + https-dns-proxy）
           cat "${{ github.workspace }}/configs/rc3000-custom.diffconfig" >> .config
           make defconfig
 
           echo "=== Verifying critical options in .config ==="
-          grep -E "CONFIG_TARGET_.*=y|zram-swap|luci-i18n-base-zh-cn|https-dns-proxy|PACKAGE_curl=" .config || true
+          grep -E "CONFIG_TARGET_.*=y|zram-swap|luci-i18n-base-zh-cn|https-dns-proxy|PACKAGE_curl=|nss" .config | head -n 40 || true
 
           ./scripts/diffconfig.sh > rc3000-final.diffconfig
+          cat rc3000-final.diffconfig
 
       - name: Download packages and verify integrity
         working-directory: openwrt
